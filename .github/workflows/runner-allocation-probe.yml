@@ -1,0 +1,23 @@
+name: Runner Allocation Probe
+
+on:
+  push:
+    branches:
+      - diagnostics/runner-allocation-probe-20261217
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  runner-probe:
+    name: Verify GitHub-hosted runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm runner allocation
+        shell: bash
+        run: |
+          set -eu
+          printf 'RUNNER_ALLOCATED\n'
+          printf 'RUNNER_OS=%s\n' "$RUNNER_OS"
+          printf 'RUNNER_ARCH=%s\n' "$RUNNER_ARCH"
