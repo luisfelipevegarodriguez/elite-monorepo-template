@@ -35,3 +35,6 @@ jobs:
 
       - name: Lint, typecheck, test and build
         run: pnpm turbo lint typecheck test build --concurrency=4
+
+      - name: Test workflow auditor
+        run: pnpm test:workflow-audit
