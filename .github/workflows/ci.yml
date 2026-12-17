@@ -29,6 +29,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm test
+      - name: Test workflow auditor
+        run: pnpm test:workflow-audit
 
   deploy-gcp:
     needs: lint-test
