@@ -1,11 +1,3 @@
-# omni-ci.yml v2.1 — pnpm + turbo + 4xAI + autofix.ci
-# GAPS CORREGIDOS:
-#   - OIDC attribute-condition endurecido por repo exacto
-#   - fetch-depth:0 solo en job ci (los demás no lo necesitan)
-#   - autofix.ci pinado por hash verificado
-#   - en push a main no se usa --filter=...[origin/main]: ese rango está vacío y turbo reporta 0 tasks
-#   - el CI no modifica ni sube cambios automáticamente
-
 name: omni-ci
 on:
   push:
@@ -14,83 +6,33 @@ on:
 
 permissions: {}
 
-env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-  PNPM_VERSION: "9.15.4"
-  NODE_VERSION: "22"
-
 jobs:
-  # ── CAPA 0: pnpm + turbo smart filter + autofix.ci ──────────────────
   ci:
-    name: CI (lint · typecheck · test · build)
+    name: CI (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 0 # necesario para turbo --filter=[origin/main]
+          persist-credentials: false
+          fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: "22"
           cache: "pnpm"
 
-      - run: pnpm install --frozen-lockfile
-
-      - name: Turbo lint + typecheck + test + build
+      - name: Activate pinned pnpm
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            pnpm turbo lint typecheck test build --filter=...[origin/main] --concurrency=4
-          else
-            pnpm turbo lint typecheck test build --concurrency=4
-          fi
+          corepack enable
+          corepack prepare pnpm@9.15.4 --activate
 
-  # ── CAPA 1: Gemini 2.5 Pro — review arquitectura (solo PRs) ─────────
-  gemini-review:
-    name: Gemini 2.5 Pro Review
-    permissions:
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: google-github-actions/run-gemini-cli@v0
-        with:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          prompt: |
-            You are a Staff Engineer reviewing a PR in a Next.js/Node + Cloud Run monorepo.
-            Analyze ONLY the diff. Focus on:
-            1. OWASP Top 10 + DeFi attack vectors (reentrancy, front-running, oracle manip)
-            2. Performance regressions (N+1, blocking I/O, unoptimized re-renders)
-            3. TypeScript type safety gaps
-            4. Missing error handling in async flows
-            5. Secret/API key exposure
-            Be blunt. Output concrete fixes with code snippets. No praise.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-  # ── CAPA 2: Claude Code — deep analysis (solo PRs) ──────────────────
-  claude-review:
-    name: Claude Code Deep Review
-    permissions:
-      contents: read
-      pull-requests: write
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: anthropics/claude-code-action@beta
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          direct_prompt: |
-            Review this PR for production-readiness:
-            - Smart contract safety (Solidity/EVM, reentrancy, access control)
-            - Race conditions and concurrency bugs in async Node code
-            - Missing input validation / sanitization
-            - Hardcoded secrets or credentials in diffs
-            Post inline GitHub review comments with exact line references.
+      - name: Lint, typecheck, test and build
+        run: pnpm turbo lint typecheck test build --concurrency=4
