@@ -23,5 +23,14 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.1",
+      "drizzle-kit>esbuild": "0.25.0",
+      "@esbuild-kit/core-utils>esbuild": "0.25.0",
+      "minimatch": "11.0.10",
+      "ws": "8.23.0"
+    }
+  }
 }
