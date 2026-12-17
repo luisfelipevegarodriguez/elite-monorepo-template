@@ -1,47 +1,48 @@
-# ╔══════════════════════════════════════════════════════════╗
-# ║  OIDC → GCP Deploy — Zero Static Keys Protocol 2026     ║
-# ╚══════════════════════════════════════════════════════════╝
 name: OIDC_GCP_DEPLOY
 on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'app/**'
-      - 'Dockerfile'
+      - "src/**"
+      - "app/**"
+      - "Dockerfile"
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - id: auth
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
           create_credentials_file: true
-
-      - uses: google-github-actions/setup-gcloud@v2
-
-      - name: Build & Push to Artifact Registry
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f
+      - name: Build and push image
+        env:
+          REGION: ${{ secrets.GCP_REGION }}
+          PROJECT: ${{ secrets.GCP_PROJECT }}
+          REPOSITORY: ${{ github.event.repository.name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          IMAGE="${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/apps/${{ github.event.repository.name }}:${{ github.sha }}"
-          gcloud auth configure-docker ${{ secrets.GCP_REGION }}-docker.pkg.dev --quiet
+          set -euo pipefail
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/apps/$REPOSITORY:$COMMIT_SHA"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
-          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
-
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Deploy to Cloud Run
+        env:
+          REGION: ${{ secrets.GCP_REGION }}
+          REPOSITORY: ${{ github.event.repository.name }}
         run: |
-          gcloud run deploy ${{ github.event.repository.name }} \
-            --image "$IMAGE" \
-            --region ${{ secrets.GCP_REGION }} \
-            --platform managed \
-            --allow-unauthenticated \
-            --quiet
+          set -euo pipefail
+          gcloud run deploy "$REPOSITORY" --image "$IMAGE" --region "$REGION" --platform managed --allow-unauthenticated --quiet
