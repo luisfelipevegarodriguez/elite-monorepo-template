@@ -1,45 +1,47 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
-  id-token: write
-  security-events: write
+permissions: {}
 
 jobs:
   lint-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       matrix:
         node-version: [20, 22]
     steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          version: 9
-      - uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Lint
-        run: pnpm lint
-      - name: Build
-        run: pnpm build
-      - name: Test
-        run: pnpm test
+      - name: Activate pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.4 --activate
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm test
 
   deploy-gcp:
     needs: lint-test
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Authenticate to GCP via OIDC
         uses: google-github-actions/auth@v3
         with:
@@ -47,12 +49,14 @@ jobs:
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
       - name: Setup gcloud CLI
         uses: google-github-actions/setup-gcloud@v2
-      - name: Build & Deploy to Cloud Run
+      - name: Build and deploy to Cloud Run
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }} .
-          docker push gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }}
-          gcloud run deploy app \
-            --image gcr.io/${{ secrets.GCP_PROJECT_ID }}/app:${{ github.sha }} \
-            --region europe-west1 \
-            --platform managed \
-            --allow-unauthenticated
+          set -euo pipefail
+          test -n "$PROJECT_ID"
+          IMAGE="gcr.io/$PROJECT_ID/app:$IMAGE_TAG"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          gcloud run deploy app --image "$IMAGE" --region europe-west1 --platform managed --allow-unauthenticated
