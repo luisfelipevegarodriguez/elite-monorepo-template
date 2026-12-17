@@ -39,18 +39,18 @@ RULES = (
     ),
     (
         "PUSH_MUTATION",
-        re.compile(r"(?mi)^[ \t]*(?:git\s+push|docker\s+push)\b"),
+        re.compile(r"(?i)\b(?:git\s+push|docker\s+push)\b"),
         "Workflow can push repository or image state.",
     ),
     (
         "PR_MUTATION",
-        re.compile(r"(?mi)^[ \t]*gh\s+pr\s+(?:create|merge|close|edit|reopen)\b"),
+        re.compile(r"(?i)\bgh\s+pr\s+(?:create|merge|close|edit|reopen)\b"),
         "Workflow can mutate pull requests.",
     ),
     (
         "DEPLOY_MUTATION",
         re.compile(
-            r"(?mi)^[ \t]*gcloud\s+(?:(?:run|functions|app)\s+deploy|deploy\s+releases\s+create)\b"
+            r"(?i)\bgcloud\s+(?:(?:run|functions|app)\s+deploy|deploy\s+releases\s+create)\b"
         ),
         "Workflow can deploy or release Google Cloud resources.",
     ),
