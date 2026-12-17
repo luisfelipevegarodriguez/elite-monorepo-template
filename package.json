@@ -11,7 +11,8 @@
     "test": "turbo run test",
     "clean": "turbo run clean && rm -rf node_modules",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
-    "ci": "turbo run lint typecheck test build"
+    "ci": "turbo run lint typecheck test build",
+    "audit:workflows": "python3 scripts/audit_workflows.py"
   },
   "devDependencies": {
     "turbo": "^2.5.4",
