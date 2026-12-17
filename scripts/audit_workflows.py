@@ -89,8 +89,8 @@ def audit_text(text: str, workflow: str = "<memory>") -> list[dict[str, object]]
         re.search(r"(?m)^[ \t]*pull_request[ \t]*:", text)
     )
     has_write_permission = any(
-        rule_id in {"WRITE_PERMISSIONS", "WRITE_ALL_PERMISSIONS", "INLINE_WRITE_PERMISSIONS"}
-        for _, rule_id, _, _ in findings
+        item["rule"] in {"WRITE_PERMISSIONS", "WRITE_ALL_PERMISSIONS", "INLINE_WRITE_PERMISSIONS"}
+        for item in findings
     )
     if has_pull_request and has_write_permission:
         findings.append(
