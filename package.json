@@ -11,7 +11,8 @@
     "test": "turbo run test",
     "clean": "turbo run clean && rm -rf node_modules",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
-    "ci": "turbo run lint typecheck test build"
+    "ci": "turbo run lint typecheck test build",
+    "audit:workflows": "python3 scripts/audit_workflows.py"
   },
   "devDependencies": {
     "turbo": "^2.5.4",
@@ -22,5 +23,14 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.1",
+      "drizzle-kit>esbuild": "0.25.0",
+      "@esbuild-kit/core-utils>esbuild": "0.25.0",
+      "minimatch": "11.0.10",
+      "ws": "8.23.0"
+    }
+  }
 }
