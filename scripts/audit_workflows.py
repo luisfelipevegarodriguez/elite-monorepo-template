@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Static, fail-closed audit for GitHub Actions workflow policy.
 
-This is intentionally conservative: it reports findings for human review and
-never changes GitHub, credentials, deployments, or repository state.
+Reports risky capabilities for human review. It never changes GitHub,
+credentials, deployments, or repository state.
 """
-
 from __future__ import annotations
 
 import json
@@ -12,31 +11,53 @@ import re
 import sys
 from pathlib import Path
 
-
 WORKFLOW_ROOT = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
+PERMISSION_SCOPES = (
+    "actions|checks|contents|deployments|discussions|id-token|issues|models|"
+    "packages|pages|pull-requests|repository-projects|security-events|statuses"
+)
 RULES = (
     (
         "WRITE_PERMISSIONS",
         re.compile(
-            r"(?m)^[ \t]+(?:contents|pull-requests|issues):[ \t]*write[ \t]*$"
+            rf"(?mi)^[ \t]*(?:{PERMISSION_SCOPES}):[ \t]*write[ \t]*(?:#.*)?$"
         ),
-        "Workflow grants write permission; prefer read-only permissions and job-level escalation.",
+        "Workflow grants a GitHub token write scope; review least privilege and trust boundaries.",
+    ),
+    (
+        "WRITE_ALL_PERMISSIONS",
+        re.compile(r"(?mi)^[ \t]*permissions:[ \t]*write-all[ \t]*(?:#.*)?$"),
+        "Workflow grants all GitHub token permissions; replace with an explicit least-privilege map.",
+    ),
+    (
+        "INLINE_WRITE_PERMISSIONS",
+        re.compile(
+            r"(?mi)^[ \t]*permissions:[ \t]*\{[^}\n]*(?:\bwrite\b|write-all)[^}\n]*\}"
+        ),
+        "Inline permissions map contains write access; review every granted scope.",
     ),
     (
         "PUSH_MUTATION",
-        re.compile(r"(?m)^[ \t]*(?:git\s+push|docker\s+push)\b"),
+        re.compile(r"(?mi)^[ \t]*(?:git\s+push|docker\s+push)\b"),
         "Workflow can push repository or image state.",
     ),
     (
         "PR_MUTATION",
-        re.compile(r"(?m)^[ \t]*gh\s+pr\s+(?:create|merge|close)\b"),
+        re.compile(r"(?mi)^[ \t]*gh\s+pr\s+(?:create|merge|close|edit|reopen)\b"),
         "Workflow can mutate pull requests.",
     ),
     (
         "DEPLOY_MUTATION",
-        re.compile(r"(?m)^[ \t]*gcloud\s+(?:run\s+deploy|functions\s+deploy)\b"),
-        "Workflow can deploy to Google Cloud.",
+        re.compile(
+            r"(?mi)^[ \t]*gcloud\s+(?:(?:run|functions|app)\s+deploy|deploy\s+releases\s+create)\b"
+        ),
+        "Workflow can deploy or release Google Cloud resources.",
+    ),
+    (
+        "PUBLIC_CLOUD_RUN",
+        re.compile(r"(?i)(?:--allow-unauthenticated|--no-invoker-iam-check)"),
+        "Workflow configures Cloud Run to accept unauthenticated invocations; verify explicit approval.",
     ),
     (
         "UNSAFE_AUTOFIX",
@@ -45,43 +66,46 @@ RULES = (
     ),
     (
         "UNPINNED_ACTION",
-        re.compile(r"(?m)^[ \t]*-?[ \t]*uses:[ \t]*[^\s@]+@(?![0-9a-f]{40}\b)[^\s]+"),
-        "Third-party action is referenced by tag/version instead of an immutable commit SHA.",
+        re.compile(
+            r"(?m)^[ \t]*-?[ \t]*uses:[ \t]*[^\s@]+@(?![0-9a-f]{40}\b)[^\s]+"
+        ),
+        "Action or reusable workflow is referenced by a mutable tag/version instead of a full commit SHA.",
     ),
 )
 
 
 def finding(workflow: str, rule_id: str, line: int, message: str) -> dict[str, object]:
-    return {
-        "workflow": workflow,
-        "rule": rule_id,
-        "line": line,
-        "message": message,
-    }
+    return {"workflow": workflow, "rule": rule_id, "line": line, "message": message}
 
 
-def audit_file(path: Path) -> list[dict[str, object]]:
-    text = path.read_text(encoding="utf-8")
+def audit_text(text: str, workflow: str = "<memory>") -> list[dict[str, object]]:
     findings: list[dict[str, object]] = []
-
     for rule_id, pattern, message in RULES:
         for match in pattern.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
-            findings.append(finding(path.name, rule_id, line, message))
+            findings.append(finding(workflow, rule_id, line, message))
 
-    if re.search(r"(?m)^[ \t]*pull_request[ \t]*:[ \t]*$", text) and re.search(
-        r"(?m)^[ \t]+(?:contents|pull-requests|issues):[ \t]*write[ \t]*$", text
-    ):
+    has_pull_request = bool(
+        re.search(r"(?m)^[ \t]*pull_request[ \t]*:", text)
+    )
+    has_write_permission = any(
+        rule_id in {"WRITE_PERMISSIONS", "WRITE_ALL_PERMISSIONS", "INLINE_WRITE_PERMISSIONS"}
+        for _, rule_id, _, _ in findings
+    )
+    if has_pull_request and has_write_permission:
         findings.append(
             finding(
-                path.name,
+                workflow,
                 "PR_WRITE_SCOPE",
                 1,
-                "pull_request workflow has repository write permissions; untrusted PR code must not receive them.",
+                "pull_request workflow has write-capable token permissions; untrusted PR code must not receive them.",
             )
         )
-
     return findings
+
+
+def audit_file(path: Path) -> list[dict[str, object]]:
+    return audit_text(path.read_text(encoding="utf-8"), path.name)
 
 
 def main() -> int:
@@ -89,9 +113,8 @@ def main() -> int:
         print(json.dumps({"verdict": "BLOCKED", "reason": "NO_WORKFLOW_DIRECTORY"}))
         return 1
 
-    findings: list[dict[str, object]] = []
     files = sorted(WORKFLOW_ROOT.glob("*.y*ml"))
-
+    findings: list[dict[str, object]] = []
     for path in files:
         findings.extend(audit_file(path))
 
@@ -101,7 +124,6 @@ def main() -> int:
         "finding_count": len(findings),
         "findings": findings,
     }
-
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if not findings else 1
 
