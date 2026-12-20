@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import json
 import os
 import sys
-import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,8 +42,12 @@ def manifest_bytes() -> bytes:
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "size_bytes": path.stat().st_size,
         })
-    payload = {"schema_version": 1, "algorithm": "HMAC-SHA256",
-               "hash_algorithm": "SHA-256", "files": entries}
+    payload = {
+        "schema_version": 1,
+        "algorithm": "HMAC-SHA256",
+        "hash_algorithm": "SHA-256",
+        "files": entries,
+    }
     return (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
@@ -52,13 +56,14 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("/tmp/omega-repair-evidence"))
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
-    output = args.output if args.output.is_absolute() else (ROOT / args.output)
-    output.mkdir(parents=True, exist_ok=True)
-    manifest_path = output / "manifest.json"
-    signature_path = output / "manifest.hmac"
 
     try:
         key = key_bytes()
+        output = args.output if args.output.is_absolute() else (ROOT / args.output)
+        output.mkdir(parents=True, exist_ok=True)
+        manifest_path = output / "manifest.json"
+        signature_path = output / "manifest.hmac"
+
         if args.verify:
             raw = manifest_path.read_bytes()
             supplied = signature_path.read_text(encoding="ascii").strip()
@@ -66,15 +71,20 @@ def main() -> int:
             if not hmac.compare_digest(supplied, expected):
                 raise ValueError("HMAC signature mismatch.")
             payload = json.loads(raw)
-            for item in payload.get("files", []):
+            entries = payload.get("files", [])
+            for item in entries:
                 relative = item["path"]
                 if relative not in FILES:
                     raise ValueError(f"Manifest contains an unapproved path: {relative}")
                 target = ROOT / relative
+                if not target.is_file() or target.is_symlink():
+                    raise ValueError(f"Manifest target missing or symlinked: {relative}")
                 actual = hashlib.sha256(target.read_bytes()).hexdigest()
                 if not hmac.compare_digest(actual, item["sha256"]):
                     raise ValueError(f"SHA-256 mismatch: {relative}")
-            if tuple(item["path"] for item in payload.get("files", [])) != FILES:
+                if target.stat().st_size != item["size_bytes"]:
+                    raise ValueError(f"Size mismatch: {relative}")
+            if tuple(item["path"] for item in entries) != FILES:
                 raise ValueError("Manifest file set/order does not match the fixed allowlist.")
             print("PASS: HMAC and all allowlisted SHA-256 digests verified.")
             return 0
