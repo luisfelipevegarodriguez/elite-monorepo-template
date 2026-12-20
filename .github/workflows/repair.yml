@@ -1,0 +1,29 @@
+name: Repair Pipeline Preflight
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/repair.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repair-preflight-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: Static preflight (no install, no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Compile Python scripts
+        run: python3 -m py_compile scripts/doctor.py scripts/autofix.py scripts/verify.py scripts/evidence.py scripts/rabbit.py
+      - name: Validate pipeline scope
+        run: python3 scripts/rabbit.py --preflight
