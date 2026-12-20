@@ -1,24 +1,17 @@
-name: PR Agent
+name: PR Agent (disabled during PR validation)
 
+# Qodo PR Agent is disabled for this validation window.
+# No automatic pull_request or issue_comment invocation.
 on:
-  pull_request:
-    types: [opened, reopened, ready_for_review]
-  issue_comment:
-    types: [created]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  pr_agent:
+  disabled:
+    name: PR agent disabled
     runs-on: ubuntu-latest
-    if: ${{ github.event.sender.type != 'Bot' }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: qodo-ai/pr-agent@main
-        env:
-          OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_REVIEWER_NUM_CODE_SUGGESTIONS: 5
-          PR_DESCRIPTION_ADD_ORIGINAL_USER_DESCRIPTION: true
+      - name: Confirm policy
+        run: echo "Qodo PR Agent is disabled during PR validation."
