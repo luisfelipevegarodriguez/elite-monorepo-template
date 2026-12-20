@@ -41,19 +41,21 @@ def run(command: tuple[str, ...]) -> dict[str, Any]:
             "status": "PASS" if completed.returncode == 0 else "FAIL",
             "exit_code": completed.returncode,
             "duration_seconds": round(time.monotonic() - started, 3),
-            "output_tail": (completed.stdout or "").splitlines()[-25:],
+            "output_line_count": len((completed.stdout or "").splitlines()),
+            "output_saved": False,
         }
     except subprocess.TimeoutExpired:
         return {
             "command": list(command), "status": "TIMEOUT", "exit_code": None,
             "duration_seconds": round(time.monotonic() - started, 3),
-            "output_tail": ["Timed out; later checks were not run."],
+            "output_saved": False,
         }
     except OSError as exc:
         return {
             "command": list(command), "status": "ERROR", "exit_code": None,
             "duration_seconds": round(time.monotonic() - started, 3),
-            "output_tail": [f"{type(exc).__name__}: {exc}"],
+            "error_type": type(exc).__name__,
+            "output_saved": False,
         }
 
 
@@ -79,7 +81,7 @@ def main() -> int:
         "schema_version": 1,
         "mode": "fail-closed-offline-verification",
         "package_manager": "pnpm@9.15.4",
-        "network_policy": "offline; package installation fails if dependencies are not cached",
+        "network_policy": "pnpm offline mode; fails if dependencies are not cached",
         "results": results,
         "completed_all_checks": len(results) == len(COMMANDS),
         "verdict": "PASS" if len(results) == len(COMMANDS) and all(
