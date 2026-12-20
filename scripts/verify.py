@@ -13,7 +13,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "verify.json"
 COMMANDS = (
-    ("pnpm", "install", "--offline", "--frozen-lockfile"),
+    ("pnpm", "install", "--frozen-lockfile"),
     ("pnpm", "lint"),
     ("pnpm", "typecheck"),
     ("pnpm", "test"),
@@ -81,7 +81,7 @@ def main() -> int:
         "schema_version": 1,
         "mode": "fail-closed-offline-verification",
         "package_manager": "pnpm@9.15.4",
-        "network_policy": "pnpm offline mode; fails if dependencies are not cached",
+        "network_policy": "npm_config_offline=true; COREPACK_ENABLE_NETWORK=0",
         "results": results,
         "completed_all_checks": len(results) == len(COMMANDS),
         "verdict": "PASS" if len(results) == len(COMMANDS) and all(
