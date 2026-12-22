@@ -1,17 +1,16 @@
-name: OMNI_AI_BRAIN (disabled during PR validation)
-
-# Temporarily removed from push/PR/workflow_run events.
-# This prevents external AI agents and automatic repair from running.
+name: OMNI_AI_BRAIN
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Disabled by default pending immutable action pinning and isolated review design.
+permissions: {}
 
 jobs:
   disabled:
-    name: Agent automation disabled
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm policy
-        run: echo "OMNI_AI_BRAIN is disabled during PR validation; no agents or autofix are invoked."
+      - name: Explain disabled state
+        run: |
+          echo "OMNI_AI_BRAIN automation is intentionally disabled."
+          echo "Re-enable only after third-party actions are pinned to verified full SHAs,"
+          echo "PR/fork trust boundaries are tested, and write-capable automation is removed."

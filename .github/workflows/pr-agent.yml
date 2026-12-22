@@ -1,17 +1,15 @@
-name: PR Agent (disabled during PR validation)
-
-# Qodo PR Agent is disabled for this validation window.
-# No automatic pull_request or issue_comment invocation.
+name: PR Agent
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Temporarily disabled: the previous issue_comment trigger exposed a write-capable
+# third-party agent to untrusted comment content and used a mutable @main ref.
+permissions: {}
 
 jobs:
   disabled:
-    name: PR agent disabled
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm policy
-        run: echo "Qodo PR Agent is disabled during PR validation."
+      - name: Explain disabled state
+        run: |
+          echo "PR Agent is disabled pending a pinned, reviewed release and a tested fork/comment trust model."
